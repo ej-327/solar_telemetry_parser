@@ -7,6 +7,8 @@ module tb_dsp_filter;
     logic       tb_Reset = 1'b1;
     logic       tb_Pkt_Valid = 1'b0;
     logic [15:0] tb_Pkt_Data = 16'd0;
+    logic       tb_Done = 1'b0;
+    
     
     //DUT output signals
     wire [15:0] tb_Filtered_Data;
@@ -133,6 +135,32 @@ module tb_dsp_filter;
             
     
     
+    //Send Sample w/out inserting an idle cycle
+    task automatic send_gapless_sample(
+        input logic [15:0] sample,
+        input logic [15:0] expected_data
+    );
+        begin
+            
+            @(negedge tb_Clock);
+            tb_Pkt_Data = sample;
+            tb_Pkt_Valid = 1'b1;
+            
+            @(posedge tb_Clock);
+            #1;
+            
+            if (tb_Filtered_Val !== 1'b1)
+                $fatal(1, "FAIL: Gapless sample valid not seen");
+            
+            if (tb_Filtered_Data !== expected_data)
+                $fatal(1, "FAIL: Gapless Input=%0d Expected=%0d Actual=%0d", sample, expected_data, tb_Filtered_Data);
+                
+            $display("PASS: Gapless Input=%0d Output=%0d", sample, tb_Filtered_Data);
+        
+        end
+    endtask
+    
+    
     
     //Main Tests
     initial begin
@@ -170,12 +198,98 @@ module tb_dsp_filter;
         
         send_sample(16'd101, 1'b1, 16'd200);
         
+        
+        //Test 6: Max-Valuse arithmetic and overflow protection
+        send_sample(16'd65535, 1'b1, 16'd16559);
+        send_sample(16'd65535, 1'b1, 16'd32817);
+        send_sample(16'd65535, 1'b1, 16'd49176);
+        send_sample(16'd65535, 1'b1, 16'd65535);
+        
+        $display("PASS: Maximum-value arithmetic and overflow test");
+        
+        
+        $display("DEBUG: Test 7 Start");
+        
+        //Test 7: Reset Recovery
+        
+        @(negedge tb_Clock);
+        tb_Reset = 1'b1;
+        tb_Pkt_Valid = 1'b0;
+        
+        @(posedge tb_Clock);
+        #1;
+        
+        //Verify reset cleared outputs & state)
+        if (tb_Filtered_Data !== 16'd0 || tb_Filtered_Val !== 1'b0 || DUT.r_Sample_1 !== 16'd0 || DUT.r_Sample_2 !== 16'd0 || DUT.r_Sample_3 !== 16'd0 || DUT.r_Sample_Count != 2'd0)
+            $fatal(1, "FAIL: Reset did not clear filter state");
+        
+        $display("PASS: Filter state cleared correctly");
+        
+        // Release reset
+        @(negedge tb_Clock);
+        tb_Reset = 1'b0;
+        
+        $display("DEBUG: Reset Complete");
+        // Verify filter must initialize again
+        send_sample(16'd10, 1'b0, 16'd0);
+        send_sample(16'd20, 1'b0, 16'd0);
+        send_sample(16'd30, 1'b0, 16'd0);
+        send_sample(16'd40, 1'b1, 16'd25);
+
+        
+        $display("PASS: DSP filter reset recovery");
+        
+        $display("DEGUB: Test 7 complete");
+        
+        
+        
+        //Test 8: Back-to-Back Packets
+        
+        send_gapless_sample(16'd50, 16'd35);
+        send_gapless_sample(16'd60, 16'd45);
+        send_gapless_sample(16'd70, 16'd55);
+        send_gapless_sample(16'd80, 16'd65);
+        
+        //End consecutive valid signal
+        
+        @(negedge tb_Clock);
+        tb_Pkt_Valid = 1'b0;
+        
+        @(posedge tb_Clock);
+        #1;
+        
+        if (tb_Filtered_Val !== 1'b0)
+            $fatal(1, "FAIL: Valid did not clear after gapless run");
+            
+        if (tb_Filtered_Data !== 16'd65)
+            $fatal(1, "FAIL: last gapless output was lost");
+        
+        $display("PASS: Back to Back valid packet test");
+        
+        
+        
+        
+        
         $display("--------------------------------");
-        $display("DSP FILTER INITIAL + SPIKE TEST PASSED");
+        $display("DPS FILTER REGRESSION");
+        $display("Test Passed: 8/8");
+        $display("RESULT: All tests passed");
         $display("--------------------------------");
         
+        tb_Done = 1'b1;
         $finish;
         
     end
-        
+     
+     
+     // Simulation timeout protection
+    initial begin
+        #1000;
+
+        if (!tb_Done)
+            $fatal(1, "TIMEOUT: DSP filter testbench did not finish");
+
+        $finish;
+    end
+      
 endmodule
