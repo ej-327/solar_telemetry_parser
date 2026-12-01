@@ -22,6 +22,7 @@ module tb_packet_fsm;
     
     int tests_passed = 0;
     
+    
     //Device Under Test
     packet_fsm dut (
         
@@ -109,8 +110,7 @@ module tb_packet_fsm;
             
         end
     end
-        
-        
+
         
         
     
@@ -432,6 +432,8 @@ module tb_packet_fsm;
 
         $display("RESULT: ALL TESTS PASSED");
         $display("--------------------------------");
+
+
 
      $finish;
         

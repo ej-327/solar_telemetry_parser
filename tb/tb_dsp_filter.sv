@@ -83,6 +83,57 @@ module tb_dsp_filter;
     endtask
     
     
+    
+    //Apply invalid measurement + verify it is ignored
+    task automatic reject_sample(
+        input logic [15:0] sample,
+        input logic [15:0] expected_data
+    );
+        logic [15:0] saved_1, saved_2, saved_3;
+        logic  [1:0] saved_count;
+        
+        begin
+            
+            //Save filter history
+            saved_1 = DUT.r_Sample_1;
+            saved_2 = DUT.r_Sample_2;
+            saved_3 = DUT.r_Sample_3;
+            saved_count = DUT.r_Sample_Count;
+            
+            //Data w/out valid pulse
+            @(negedge tb_Clock);
+            tb_Pkt_Data = sample;
+            tb_Pkt_Valid = 1'b0;
+            
+            //Verify filter ignores for three cycles
+            repeat (3) begin 
+                
+                @(posedge tb_Clock);
+                #1;
+                
+                if (tb_Filtered_Val !== 1'b0)
+                    $fatal(1, "FAIL: Invalid sample asserted output valid");
+                    
+                if (tb_Filtered_Data !== expected_data)
+                    $fatal(1, "FAIL: Invalid sample changed filtered data");
+                    
+                if (DUT.r_Sample_1 !== saved_1 ||
+                    DUT.r_Sample_2 !== saved_2 ||
+                    DUT.r_Sample_3 !== saved_3 ||
+                    DUT.r_Sample_Count !== saved_count)
+                    $fatal(1, "FAIL: Invalid sample changed filter history");
+            end
+        
+            $display("PASS: Invalid sample %0d ignored", sample);
+            
+            @(negedge tb_Clock);
+            tb_Pkt_Data = 16'd0;
+        end
+    endtask
+            
+    
+    
+    
     //Main Tests
     initial begin
     
@@ -108,8 +159,19 @@ module tb_dsp_filter;
         send_sample(16'd98, 1'b0, 16'd0);
         send_sample(16'd100, 1'b1, 16'd100);
         
+        //Test 3: Single sample spike attenuation
+        send_sample(16'd500, 1'b1, 16'd200);
+        
+        //Test 4: Verify average after spike
+        send_sample(16'd100, 1'b1, 16'd199);
+        
+        //Test 5: Invalid measurement must be ignored
+        reject_sample(16'd60000, 16'd199);
+        
+        send_sample(16'd101, 1'b1, 16'd200);
+        
         $display("--------------------------------");
-        $display("DSP FILTER INITIAL TEST PASSED");
+        $display("DSP FILTER INITIAL + SPIKE TEST PASSED");
         $display("--------------------------------");
         
         $finish;
