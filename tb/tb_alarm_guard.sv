@@ -43,6 +43,9 @@ module tb_alarm_guard;
     
         $display("Alarm Guard Testbench Initializing");
         
+        
+        
+        
         //Test 1: Synchronous Reset
         repeat (2) @(posedge tb_Clock);
         #1;
@@ -50,6 +53,8 @@ module tb_alarm_guard;
         
         @(negedge tb_Clock);
         tb_Reset = 1'b0;
+        
+        
         
         
         //Test 2: Capture one-cycle fault
@@ -61,12 +66,16 @@ module tb_alarm_guard;
         check_faults(4'b0001, 1'b1);
         
         
+        
+        
         //Test 3: Fault must remain stored
         @(negedge tb_Clock);
         tb_Fault_Vec = 4'b0000;
         
         @(posedge tb_Clock);
         check_faults(4'b0001, 1'b1);
+        
+        
         
         
         //Test 4: Capture another fault
@@ -77,8 +86,94 @@ module tb_alarm_guard;
         #1;
         check_faults(4'b0101, 1'b1);
         
+        
+        
+        
+        //Test 5: Extended fault persistence
+        
+        @(negedge tb_Clock);
+        tb_Fault_Vec = 4'b0000;
+        
+        repeat (5) begin
+            @(posedge  tb_Clock);
+            #1;
+            check_faults(4'b0101, 1'b1);
+        end
+        
+        $display("PASS: Extended fault persistence");
+        
+        
+        
+        
+        
+        //Test 6: Independent fault channels
+        
+        @(negedge tb_Clock);
+        tb_Fault_Vec = 4'b0010;
+        
+        @(posedge tb_Clock);
+        #1;
+        check_faults(4'b0111, 1'b1);
+        
+        @(negedge tb_Clock);
+        tb_Fault_Vec = 4'b1000;
+        
+        @(posedge tb_Clock);
+        #1;
+        check_faults(4'b1111, 1'b1);
+        
+        $display("PASS: All four fault channels captured");
+        
+        
+        
+        
+        
+        //Test 7: Reset priority
+        
+        @(negedge tb_Clock);
+        tb_Reset = 1'b1; 
+        tb_Fault_Vec = 4'b111;
+        
+        @(posedge tb_Clock);
+        #1;
+        check_faults(4'b0000, 1'b0);
+        
+        //Release reset
+        @(negedge tb_Clock);
+        tb_Reset = 1'b0;
+        tb_Fault_Vec = 4'b0000;
+        
+        @(posedge tb_Clock);
+        #1;
+        check_faults(4'b0000, 1'b0);
+        
+        $display("PASS: Reset priority");
+        
+        
+        
+        //Test 8: Simultaneous faults
+        
+        @(negedge tb_Clock);
+        tb_Fault_Vec = 4'b1010;
+        
+        @(posedge tb_Clock);
+        #1; 
+        check_faults(4'b1010, 1'b1);
+        
+        @(negedge tb_Clock);
+        tb_Fault_Vec = 4'b0000;
+        
+        @(posedge tb_Clock);
+        #1;
+        check_faults(4'b1010, 1'b1);
+        
+        $display("PASS:Simultaneous fault capture");
+        
+        
         $display("--------------------------------");
-        $display("ALARM GUARD INITIAL TESTS PASSED");
+        $display("ALARM GUARD REGRESSION SUMMARY");
+        $display("Tests Passed: 8/8");
+        $display("RESULT: ALL TESTS PASSED");
         $display("--------------------------------");
 
         $finish;
